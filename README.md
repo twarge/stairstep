@@ -41,7 +41,7 @@ OCCT source for this build comes from the Open CASCADE `V8_0_0` tag through the 
 
 `make` builds the macOS app exactly the way pressing Build in Xcode does — same scheme, configuration, and DerivedData, so make and Xcode share one incremental build — first building the vendored OpenCascade static libraries if they are missing. `make run` builds and launches, like Build & Run. `make help` lists the other targets (`release`, `ios`, `spm`, `icon`, the forced `occt*` rebuilds, and cleanup). The dependency targets wrap the scripts below, which remain the source of truth.
 
-Build the Swift package with Swift 6.2 or newer (the app targets and Quick Look extensions need Xcode 26 for the macOS / iOS 26 SDKs):
+Build the Swift package with Swift 6.4 or newer (the app, the package and the Quick Look extensions need Xcode 27 for the macOS / iOS / visionOS 27 SDKs, and run on version 27 or later):
 
 ```sh
 swift build

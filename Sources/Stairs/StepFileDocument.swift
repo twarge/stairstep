@@ -11,7 +11,7 @@ import UIKit
 #endif
 
 extension UTType {
-    // Non-isolated so the nonisolated `FileDocument` content-type requirements
+    // Non-isolated so the nonisolated `Document` content-type requirements
     // (and any actor) can reference them under main-actor-by-default isolation.
     nonisolated static let stepModel = UTType(exportedAs: "com.twarge.stairs.step", conformingTo: .text)
     nonisolated static let igesModel = UTType(exportedAs: "com.twarge.stairs.iges", conformingTo: .text)
@@ -36,14 +36,11 @@ extension UTType {
     ].compactMap { UTType($0) }
 }
 
-nonisolated struct StepFileDocument: FileDocument, Equatable {
-    static var readableContentTypes: [UTType] {
-        [.stepModel, .igesModel, .brepModel, .stlModel, .objModel, .glbModel, .freeCADModel]
-            + UTType.systemMeshModels
-    }
-
-    static var writableContentTypes: [UTType] { [.stepModel] }
-
+/// What a model document holds: the bytes of a model file and the name they
+/// go by. A value, so it is read and written away from the main actor and
+/// handed as it is to whatever loads, copies or shares the model. Each one made
+/// has its own `id`, which is what tells the loader that the contents changed.
+nonisolated struct StepFile: Equatable, Sendable {
     var id: UUID
     var data: Data
     var fileName: String
@@ -53,48 +50,168 @@ nonisolated struct StepFileDocument: FileDocument, Equatable {
         self.data = data
         self.fileName = fileName
     }
+}
 
-    init(configuration: ReadConfiguration) throws {
-        guard let contents = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-
-        self.init(
-            data: contents,
-            fileName: configuration.file.preferredFilename
-                ?? configuration.file.filename
-                ?? "STEP model.step"
-        )
+/// A model file open in a window. The file is read away from the main actor —
+/// a STEP file can be large — so the document exists before its contents do:
+/// `file` is nil until the file has been read.
+@Observable
+final class StepFileDocument: Document {
+    nonisolated static var readableContentTypes: [UTType] {
+        [.stepModel, .igesModel, .brepModel, .stlModel, .objModel, .glbModel, .freeCADModel]
+            + UTType.systemMeshModels
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        let wrapper = FileWrapper(regularFileWithContents: data)
-        wrapper.preferredFilename = fileName
-        return wrapper
+    nonisolated static var writableContentTypes: [UTType] { [.stepModel] }
+
+    /// The model file, once it has been read. A document with no file is a
+    /// new one and has its starting contents from the first.
+    ///
+    /// Whether there is a file is asked each time and not once in `init`: on
+    /// the Mac a document can be made before it is told where its file is.
+    var file: StepFile? {
+        if let readFile {
+            return readFile
+        }
+        guard fileURL == nil else { return nil }
+        return startingFile
+    }
+
+    /// A new document's starting contents, made once so their `id` is stable.
+    private var startingFile: StepFile {
+        if let unreadFile {
+            return unreadFile
+        }
+        let file = newFile()
+        unreadFile = file
+        return file
+    }
+
+    /// What was read from the file, or what has replaced a new document's
+    /// starting contents since.
+    private var readFile: StepFile?
+    /// What a new document holds until it is filled or read.
+    @ObservationIgnored private var unreadFile: StepFile?
+
+    /// Nil for a document the app built itself, which the system tells
+    /// nothing about where it is kept.
+    @ObservationIgnored private let configuration: URLDocumentConfiguration?
+    /// What a new document starts as.
+    @ObservationIgnored private let newFile: @MainActor () -> StepFile
+
+    /// Where the document is kept, once it is kept somewhere. It follows a
+    /// rename and a save elsewhere.
+    var fileURL: URL? { configuration?.fileURL }
+
+    private var hasFileOnDisk: Bool {
+        guard let fileURL else { return false }
+        // A file outside the app's container is only visible while its
+        // security scope is open.
+        let scoped = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if scoped {
+                fileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        return FileManager.default.fileExists(atPath: fileURL.path)
+    }
+
+    init(configuration: URLDocumentConfiguration, newFile: @escaping @MainActor () -> StepFile = { StepFile() }) {
+        self.configuration = configuration
+        self.newFile = newFile
+    }
+
+    /// A document the app builds itself and has its contents from the start,
+    /// such as one made from the clipboard. Nonisolated because that is where
+    /// `NewDocumentAction` makes its document, hence the backing storage.
+    nonisolated init(file: StepFile) {
+        configuration = nil
+        newFile = { StepFile() }
+        _readFile = file
+    }
+
+    // MARK: Editing
+
+    /// Replaces the document's contents — how an empty new document is filled
+    /// with the demo model or from the clipboard. Registering the way back with
+    /// the undo manager is also what marks the document as edited: changing an
+    /// observed property alone does not.
+    func replaceFile(with newValue: StepFile, undoManager: UndoManager?) {
+        guard let previous = file else { return }
+        readFile = newValue
+        undoManager?.registerUndo(withTarget: self) { document in
+            MainActor.assumeIsolated {
+                document.replaceFile(with: previous, undoManager: undoManager)
+            }
+        }
+    }
+
+    // MARK: Reading
+
+    /// Reads the file away from the main actor.
+    nonisolated func reader(configuration: sending ReadConfiguration) -> sending FileWrapperDocumentReader<StepFile> {
+        FileWrapperDocumentReader(configuration) { file in
+            guard let contents = file.regularFileContents else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return StepFile(
+                data: contents,
+                fileName: file.preferredFilename ?? file.filename ?? "STEP model.step"
+            )
+        }
+    }
+
+    func apply(snapshot: sending StepFile, previous: sending StepFile?) async throws {
+        readFile = snapshot
+    }
+
+    // MARK: Writing
+
+    nonisolated func writer(configuration: sending WriteConfiguration) -> sending FileWrapperDocumentWriter<StepFile> {
+        FileWrapperDocumentWriter(configuration) { file, _ in
+            let wrapper = FileWrapper(regularFileWithContents: file.data)
+            wrapper.preferredFilename = file.fileName
+            return wrapper
+        }
+    }
+
+    func snapshot(contentType: UTType) async throws -> sending StepFile {
+        if let file {
+            return file
+        }
+        // Asked before anything was read, for a document that has a file. On
+        // iOS and visionOS that is how a new document's file comes to be: the
+        // document is made for a file that is not there yet and is at once
+        // asked what to put in it. A file that is there and not read yet is
+        // never written over.
+        if hasFileOnDisk {
+            throw CocoaError(.fileWriteUnknown, userInfo: [
+                NSLocalizedFailureReasonErrorKey: "The model has not finished opening."
+            ])
+        }
+        return startingFile
     }
 }
 
 /// Carries exported bytes to `fileExporter`. Write-only: exports never come back
 /// in through this type, they come in as `StepFileDocument`.
-nonisolated struct ExportedModelDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [] }
+nonisolated final class ExportedModelDocument: WritableDocument, Sendable {
     static var writableContentTypes: [UTType] {
         StepExportFormat.allCases.compactMap { UTType($0.contentTypeIdentifier) }
     }
 
-    var data: Data
+    let data: Data
 
     init(data: Data) {
         self.data = data
     }
 
-    init(configuration: ReadConfiguration) throws {
-        throw CocoaError(.fileReadUnsupportedScheme)
+    func writer(configuration: sending WriteConfiguration) -> sending FileWrapperDocumentWriter<Data> {
+        FileWrapperDocumentWriter(configuration) { data, _ in FileWrapper(regularFileWithContents: data) }
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
-    }
+    @MainActor
+    func snapshot(contentType: UTType) async throws -> sending Data { data }
 }
 
 #if os(iOS) || os(visionOS)
@@ -188,14 +305,14 @@ nonisolated enum StairsClipboard {
     }
 
     /// The first pasted item that resolves to a model, or `nil` if none does.
-    static func document(from providers: [NSItemProvider]) async -> StepFileDocument? {
+    static func file(from providers: [NSItemProvider]) async -> StepFile? {
         for provider in providers {
             // 1. One of our own model types, pasted verbatim.
             for type in StepFileDocument.readableContentTypes
             where provider.hasItemConformingToTypeIdentifier(type.identifier) {
                 if let data = await data(from: provider, type: type), !data.isEmpty {
                     let ext = type.preferredFilenameExtension ?? "step"
-                    return StepFileDocument(data: data, fileName: "Pasted Model.\(ext)")
+                    return StepFile(data: data, fileName: "Pasted Model.\(ext)")
                 }
             }
 
@@ -204,7 +321,7 @@ nonisolated enum StairsClipboard {
                let reference = await data(from: provider, type: .fileURL),
                let url = URL(dataRepresentation: reference, relativeTo: nil),
                let contents = try? Data(contentsOf: url), !contents.isEmpty {
-                return StepFileDocument(data: contents, fileName: url.lastPathComponent)
+                return StepFile(data: contents, fileName: url.lastPathComponent)
             }
 
             // 3. Plain text, but only when it actually looks like a STEP file. Any
@@ -214,7 +331,7 @@ nonisolated enum StairsClipboard {
                let data = await data(from: provider, type: .plainText),
                let text = String(data: data, encoding: .utf8),
                text.contains(stepHeaderSignature) {
-                return StepFileDocument(data: Data(text.utf8), fileName: "Pasted Model.step")
+                return StepFile(data: Data(text.utf8), fileName: "Pasted Model.step")
             }
         }
         return nil
@@ -237,27 +354,26 @@ nonisolated enum StairsClipboard {
     /// Puts a model on the clipboard under its own type, and — for the text-based
     /// formats — as plain text too, so it can be pasted into an editor as well as
     /// back into this app.
-    static func copy(_ document: StepFileDocument) {
-        let type = contentType(forFileNamed: document.fileName)
-        copy(document.data, as: type, includingText: type.conforms(to: .text))
+    static func copy(_ file: StepFile) {
+        let type = contentType(forFileNamed: file.fileName)
+        copy(file.data, as: type, includingText: type.conforms(to: .text))
     }
 
     /// Puts arbitrary model bytes on the clipboard under `type`, optionally also as
     /// plain text for the human-readable formats.
     static func copy(_ data: Data, as type: UTType, includingText: Bool) {
-        let document = StepFileDocument(data: data)
-        let text = includingText ? String(data: document.data, encoding: .utf8) : nil
+        let text = includingText ? String(data: data, encoding: .utf8) : nil
 
         #if os(macOS)
         let item = NSPasteboardItem()
-        item.setData(document.data, forType: NSPasteboard.PasteboardType(type.identifier))
+        item.setData(data, forType: NSPasteboard.PasteboardType(type.identifier))
         if let text {
             item.setString(text, forType: .string)
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([item])
         #else
-        var item: [String: Any] = [type.identifier: document.data]
+        var item: [String: Any] = [type.identifier: data]
         if let text {
             item[UTType.plainText.identifier] = text
         }
@@ -268,39 +384,39 @@ nonisolated enum StairsClipboard {
     /// Reads the clipboard directly, for menu commands. `PasteButton` is preferred
     /// in the UI because the system mediates it; a command has no such affordance,
     /// so on iOS this is what triggers the standard paste confirmation.
-    static func pastedDocument() -> StepFileDocument? {
+    static func pastedFile() -> StepFile? {
         #if os(macOS)
         let pasteboard = NSPasteboard.general
         for type in StepFileDocument.readableContentTypes {
             if let data = pasteboard.data(forType: NSPasteboard.PasteboardType(type.identifier)), !data.isEmpty {
                 let ext = type.preferredFilenameExtension ?? "step"
-                return StepFileDocument(data: data, fileName: "Pasted Model.\(ext)")
+                return StepFile(data: data, fileName: "Pasted Model.\(ext)")
             }
         }
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] {
             for url in urls {
                 if let contents = try? Data(contentsOf: url), !contents.isEmpty {
-                    return StepFileDocument(data: contents, fileName: url.lastPathComponent)
+                    return StepFile(data: contents, fileName: url.lastPathComponent)
                 }
             }
         }
         if let text = pasteboard.string(forType: .string), text.contains(stepHeaderSignature) {
-            return StepFileDocument(data: Data(text.utf8), fileName: "Pasted Model.step")
+            return StepFile(data: Data(text.utf8), fileName: "Pasted Model.step")
         }
         #else
         let pasteboard = UIPasteboard.general
         for type in StepFileDocument.readableContentTypes {
             if let data = pasteboard.data(forPasteboardType: type.identifier), !data.isEmpty {
                 let ext = type.preferredFilenameExtension ?? "step"
-                return StepFileDocument(data: data, fileName: "Pasted Model.\(ext)")
+                return StepFile(data: data, fileName: "Pasted Model.\(ext)")
             }
         }
         if pasteboard.hasURLs, let url = pasteboard.url,
            let contents = try? Data(contentsOf: url), !contents.isEmpty {
-            return StepFileDocument(data: contents, fileName: url.lastPathComponent)
+            return StepFile(data: contents, fileName: url.lastPathComponent)
         }
         if pasteboard.hasStrings, let text = pasteboard.string, text.contains(stepHeaderSignature) {
-            return StepFileDocument(data: Data(text.utf8), fileName: "Pasted Model.step")
+            return StepFile(data: Data(text.utf8), fileName: "Pasted Model.step")
         }
         #endif
         return nil

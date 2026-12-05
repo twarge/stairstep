@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 
 import PackageDescription
 
@@ -43,9 +43,8 @@ let package = Package(
         // The Xcode project owns the iOS/iPadOS app targets. This package is
         // intentionally macOS-only so Xcode does not try to link the SwiftUI
         // executable product as an iPhoneOS command-line package target.
-        // v15 floor: the RealityKit canvas uses LowLevelMesh and static-mesh
-        // collision (macOS 15+); the shipping app deploys far above this anyway.
-        .macOS(.v15)
+        // The same floor as the Xcode project's targets.
+        .macOS(.v27)
     ],
     products: [
         .executable(name: "Stairs", targets: ["Stairs"])

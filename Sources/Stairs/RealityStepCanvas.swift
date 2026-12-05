@@ -431,18 +431,14 @@ final class RealityStepHostView: ARView {
         modelParent.addChild(entity)
         modelEntity = entity
 
-        // Precise triangle-accurate collision for raycast snapping. The
-        // availability guard is for the SwiftPM dev build (floor macOS 14);
-        // the app itself deploys far above it.
-        if #available(macOS 15.0, iOS 18.0, *) {
-            Task { @MainActor [weak entity] in
-                guard let shape = try? await ShapeResource.generateStaticMesh(from: resource) else { return }
-                entity?.components.set(CollisionComponent(
-                    shapes: [shape],
-                    mode: .default,
-                    filter: CollisionFilter(group: RealityStepCollision.model, mask: .all)
-                ))
-            }
+        // Precise triangle-accurate collision for raycast snapping.
+        Task { @MainActor [weak entity] in
+            guard let shape = try? await ShapeResource.generateStaticMesh(from: resource) else { return }
+            entity?.components.set(CollisionComponent(
+                shapes: [shape],
+                mode: .default,
+                filter: CollisionFilter(group: RealityStepCollision.model, mask: .all)
+            ))
         }
     }
 
@@ -664,15 +660,13 @@ final class RealityStepHostView: ARView {
         guard let resource = try? MeshResource.generate(from: [descriptor]) else { return nil }
         let entity = ModelEntity(mesh: resource, materials: [UnlitMaterial(color: .gray)])
         entity.name = "Section cap"
-        if #available(macOS 15.0, iOS 18.0, *) {
-            Task { @MainActor [weak entity] in
-                guard let shape = try? await ShapeResource.generateStaticMesh(from: resource) else { return }
-                entity?.components.set(CollisionComponent(
-                    shapes: [shape],
-                    mode: .default,
-                    filter: CollisionFilter(group: RealityStepCollision.sectionCap, mask: .all)
-                ))
-            }
+        Task { @MainActor [weak entity] in
+            guard let shape = try? await ShapeResource.generateStaticMesh(from: resource) else { return }
+            entity?.components.set(CollisionComponent(
+                shapes: [shape],
+                mode: .default,
+                filter: CollisionFilter(group: RealityStepCollision.sectionCap, mask: .all)
+            ))
         }
         return entity
     }

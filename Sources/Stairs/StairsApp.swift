@@ -75,12 +75,14 @@ struct StairsApp: App {
     }
 
     var body: some Scene {
-        DocumentGroup(newDocument: StairsDemoModel.defaultDocument()) { configuration in
-            StepDocumentView(configuration: configuration, document: configuration.$document)
+        DocumentGroup { document in
+            StepDocumentView(document: document)
                 .preferredColorScheme(theme.preferredColorScheme)
                 #if os(macOS)
                 .syncsStairsAppearance(theme)
                 #endif
+        } makeDocument: { configuration, _ in
+            StepFileDocument(configuration: configuration, newFile: StairsDemoModel.defaultFile)
         }
         .commands {
             #if os(macOS)
@@ -109,10 +111,8 @@ struct StairsApp: App {
         #endif
 
         #if os(iOS) || os(visionOS)
-        if #available(iOS 18.0, *) {
-            DocumentGroupLaunchScene("Stairstep") {
-                StairsDemoLaunchButton()
-            }
+        DocumentGroupLaunchScene("Stairstep") {
+            StairsDemoLaunchButton()
         }
         #endif
 
@@ -177,25 +177,26 @@ nonisolated enum StairsDemoModel {
         return data
     }
 
-    static func document() throws -> StepFileDocument {
-        StepFileDocument(data: try loadedData(), fileName: "\(resourceName).\(filenameExtension)")
+    static func file() throws -> StepFile {
+        StepFile(data: try loadedData(), fileName: "\(resourceName).\(filenameExtension)")
     }
 
-    /// Supplies the value used by DocumentGroup when iOS creates a document.
-    /// The plain NewDocumentButton reliably serializes this value on hardware,
+    /// What a new document starts as. iOS creates a document by asking a new
+    /// one for its contents and saving them, so there the plain
+    /// NewDocumentButton writes out the demo model — reliably on hardware,
     /// unlike its template overloads. macOS keeps its normal empty default.
-    static func defaultDocument() -> StepFileDocument {
+    static func defaultFile() -> StepFile {
         #if os(iOS) || os(visionOS)
         do {
-            let document = try document()
-            NSLog("Stairstep: prepared %d-byte demo document", document.data.count)
-            return document
+            let file = try file()
+            NSLog("Stairstep: prepared %d-byte demo document", file.data.count)
+            return file
         } catch {
             NSLog("Stairstep: could not prepare demo document — %@", error.localizedDescription)
-            return StepFileDocument()
+            return StepFile()
         }
         #else
-        return StepFileDocument()
+        return StepFile()
         #endif
     }
 
@@ -300,12 +301,11 @@ struct StairsIOSSettingsView: View {
     }
 }
 
-@available(iOS 18.0, *)
 private struct StairsDemoLaunchButton: View {
     var body: some View {
         // The template overload currently creates an empty file on hardware.
-        // The plain button asks DocumentGroup to serialize its default value,
-        // which StairsDemoModel.defaultDocument() seeds with the demo bytes.
+        // The plain button asks a new document for its contents, which
+        // StairsDemoModel.defaultFile() seeds with the demo bytes.
         NewDocumentButton("Open Demo Document")
     }
 }

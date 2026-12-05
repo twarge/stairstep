@@ -89,8 +89,8 @@ struct StepViewCommands: Commands {
             // reads the clipboard without the paste confirmation a command needs.
             #if os(macOS)
             Button("New from Clipboard") {
-                guard let pasted = StairsClipboard.pastedDocument() else { return }
-                newDocument(pasted)
+                guard let pasted = StairsClipboard.pastedFile() else { return }
+                newDocument(StepFileDocument(file: pasted))
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
             #endif

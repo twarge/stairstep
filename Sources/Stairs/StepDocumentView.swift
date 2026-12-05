@@ -31,8 +31,9 @@ enum StairsSectionColor {
 }
 
 struct StepDocumentView: View {
-    let configuration: FileDocumentConfiguration<StepFileDocument>
-    @Binding var document: StepFileDocument
+    let document: StepFileDocument
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.documentConfiguration) private var documentConfiguration
 
     @State private var loader = StepSceneLoader()
     @State private var cameraState: StepSceneCameraState?
@@ -105,7 +106,7 @@ struct StepDocumentView: View {
     @State private var isSettingsPresented = false
 
     private var displayName: String {
-        configuration.fileURL?.lastPathComponent ?? document.fileName
+        fileURL?.lastPathComponent ?? file?.fileName ?? "Untitled.step"
     }
 
     private var sectionColor: PlatformColor {
@@ -159,8 +160,19 @@ struct StepDocumentView: View {
         return false
     }
 
+    /// Where the document is kept. A document the app built itself (New from
+    /// Clipboard) is not told, so once saved its place comes from the scene.
+    private var fileURL: URL? {
+        document.fileURL ?? documentConfiguration?.fileURL
+    }
+
+    /// The document's contents; nil while its file is still being read.
+    private var file: StepFile? {
+        document.file
+    }
+
     private var isEmptyNewDocument: Bool {
-        configuration.fileURL == nil && document.data.isEmpty
+        fileURL == nil && file?.data.isEmpty == true
     }
 
     private var loadedModel: StepModel? {
@@ -208,11 +220,11 @@ struct StepDocumentView: View {
     }
 
     /// Replaces this empty document's contents with the bundled demo model. Each
-    /// `StepFileDocument` carries a fresh id, so assigning one retriggers the
-    /// loader's `.task(id: document.id)`.
+    /// `StepFile` carries a fresh id, so replacing it retriggers the loader's
+    /// `.task(id: file?.id)`.
     private func loadDemoModel() {
         do {
-            document = try StairsDemoModel.document()
+            document.replaceFile(with: try StairsDemoModel.file(), undoManager: undoManager)
         } catch {
             modelErrorMessage = error.localizedDescription
         }
@@ -345,11 +357,11 @@ struct StepDocumentView: View {
 
     /// Fills this empty document from the clipboard.
     private func pasteModel(from providers: [NSItemProvider]) async {
-        guard let pasted = await StairsClipboard.document(from: providers) else {
+        guard let pasted = await StairsClipboard.file(from: providers) else {
             modelErrorMessage = "The clipboard doesn't contain a 3D model."
             return
         }
-        document = pasted
+        document.replaceFile(with: pasted, undoManager: undoManager)
     }
 
     // Builds (or clears) the snap model for the current model, off the main actor.
@@ -385,8 +397,8 @@ struct StepDocumentView: View {
                     applyPrimaryView: { primaryViewRequest = StepPrimaryViewRequest(view: $0) },
                     section: $section,
                     canSection: canSection,
-                    canCopyModel: !document.data.isEmpty,
-                    copyModel: { StairsClipboard.copy(document) },
+                    canCopyModel: file?.data.isEmpty == false,
+                    copyModel: { if let file { StairsClipboard.copy(file) } },
                     canExportModel: canExport,
                     exportModel: { exportModel(as: $0) },
                     copyModelAs: { copyModel(as: $0) }
@@ -424,14 +436,16 @@ struct StepDocumentView: View {
             } message: { message in
                 Text(message)
             }
-            .task(id: document.id) {
-                if isEmptyNewDocument {
-                    loader.reset()
-                } else {
+            .task(id: file?.id) {
+                // No file yet means it is still being read: the idle loader
+                // shows the same progress indicator as a model being imported.
+                if let file, !isEmptyNewDocument {
                     if cameraState == nil {
                         cameraState = Self.decodedCameraState(cameraStateStore)
                     }
-                    loader.load(data: document.data, fileName: displayName)
+                    loader.load(data: file.data, fileName: displayName)
+                } else {
+                    loader.reset()
                 }
             }
             .onChange(of: loadedModel?.id) { _, _ in
@@ -611,12 +625,12 @@ struct StepDocumentView: View {
     private var shareMenu: some View {
         Menu {
             ShareLink(
-                item: SharedModelFile(filename: displayName, content: .original(document.data)),
+                item: SharedModelFile(filename: displayName, content: .original(file?.data ?? Data())),
                 preview: SharePreview(displayName)
             ) {
                 Text("Share Model")
             }
-            .disabled(document.data.isEmpty)
+            .disabled(file?.data.isEmpty != false)
 
             // Mirrors the Export As menu: one entry per format, disabled without
             // tessellated geometry — ShareLink needs its payload up front, so the
@@ -685,22 +699,15 @@ struct StepDocumentView: View {
         // transparent — which suppresses the standard toolbar material no
         // matter what the window or the toolbar modifiers say. The canvas
         // still reaches the top edge via `.fullSizeContentView`.
-        let base = navigationContent
+        navigationContent
             .frame(minWidth: 160, minHeight: 160)
             .background(WindowChromeConfigurator())
             .background(distractionFreeWatcher)
             .background(windowBackground)
-        // The availability guard is for the SwiftPM dev build (its floor is
-        // macOS 14); the app itself deploys far above it.
-        if #available(macOS 15.0, *) {
-            base
-                // The system's own toolbar material, except while distraction-free
-                // has auto-hidden the chrome — then the background goes too, so no
-                // empty bar is left floating over the model.
-                .toolbarBackgroundVisibility(chromeHidden ? .hidden : .automatic, for: .windowToolbar)
-        } else {
-            base
-        }
+            // The system's own toolbar material, except while distraction-free
+            // has auto-hidden the chrome — then the background goes too, so no
+            // empty bar is left floating over the model.
+            .toolbarBackgroundVisibility(chromeHidden ? .hidden : .automatic, for: .windowToolbar)
         #else
         navigationContent
             .sheet(isPresented: $isSettingsPresented) {
@@ -716,8 +723,8 @@ struct StepDocumentView: View {
         ) {
             StepInspectorView(
                 displayName: displayName,
-                fileURL: configuration.fileURL,
-                byteCount: document.data.count,
+                fileURL: fileURL,
+                byteCount: file?.data.count ?? 0,
                 phase: loader.phase,
                 section: $section,
                 canSection: canSection,
@@ -1001,9 +1008,6 @@ private struct CornerAdaptiveAnchor<Content: View>: View {
 
     private func insets(in proxy: GeometryProxy) -> EdgeInsets {
         var insets = EdgeInsets(top: padding, leading: padding, bottom: padding, trailing: padding)
-        // The availability guard is for the SwiftPM dev build (its floor is
-        // macOS 15); there the content is inset by `padding` only.
-        guard #available(iOS 26, macOS 26, *) else { return insets }
         let corners = proxy.containerCornerInsets
         let safe = proxy.safeAreaInsets
         let top = alignment.vertical == .top
@@ -1069,12 +1073,16 @@ private struct PreparedStepScene {
     }
 }
 
-// Carries a presentation built off the main actor back to it. The SceneKit
-// objects are only created (off-main) and then read (on-main) — never touched
-// concurrently — so the unchecked Sendable conformance is sound. `nonisolated`
-// so it can be constructed inside the background build task.
-private nonisolated struct SendableScenePresentation: @unchecked Sendable {
-    let value: StepScenePresentation
+/// Builds a presentation off the main actor and hands it over. The SceneKit
+/// objects are made here and then only used by the caller, which `sending`
+/// lets the compiler check.
+@concurrent
+private nonisolated func makeScenePresentation(
+    for model: StepModel,
+    options: StepSceneOptions,
+    isDarkMode: Bool
+) async -> sending StepScenePresentation {
+    StepSceneFactory.presentation(for: model, options: options, isDarkMode: isDarkMode)
 }
 
 private struct LoadedStepSceneIdentity: Hashable {
@@ -1224,18 +1232,11 @@ private struct LoadedStepSceneView: View {
     }
 
     private func buildScene() async {
-        let model = model
-        let options = options
-        let isDarkMode = isDarkMode
-        let boxed = await Task.detached(priority: .userInitiated) {
-            SendableScenePresentation(
-                value: StepSceneFactory.presentation(for: model, options: options, isDarkMode: isDarkMode)
-            )
-        }.value
+        let presentation = await makeScenePresentation(for: model, options: options, isDarkMode: isDarkMode)
         guard !Task.isCancelled else {
             return
         }
-        preparedScene = PreparedStepScene(presentation: boxed.value)
+        preparedScene = PreparedStepScene(presentation: presentation)
     }
 
     private func sceneViewportLayout(for size: CGSize) -> (size: CGSize, offset: CGSize) {

@@ -10,7 +10,7 @@ import simd
 /// "Faces" are simply the triangles sharing a face id, and snap vertices are the
 /// endpoints of feature edges (i.e. real corners). All geometry is stored in
 /// world space (mesh position minus the model center), matching the rendered scene.
-public final class StepSnapModel: @unchecked Sendable {
+public final class StepSnapModel: Sendable {
     public let largestDimension: Float
 
     private let vertexPoints: [SIMD3<Float>]

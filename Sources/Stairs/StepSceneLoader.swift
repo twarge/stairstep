@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import StairsCore
+import Synchronization
 
 @Observable
 final class StepSceneLoader {
@@ -80,18 +81,17 @@ final class StepSceneLoader {
 
 /// Thread-safe whole-percent gate for progress callbacks that arrive from OCCT
 /// worker threads. `nonisolated` so it can be used from the background import.
-private nonisolated final class ProgressThrottle: @unchecked Sendable {
-    private let lock = NSLock()
-    private var lastPercent = -1
+private nonisolated final class ProgressThrottle: Sendable {
+    private let lastPercent = Mutex(-1)
 
     func shouldReport(_ fraction: Double) -> Bool {
         let percent = Int((min(max(fraction, 0), 1) * 100).rounded(.down))
-        lock.lock()
-        defer { lock.unlock() }
-        guard percent > lastPercent else {
-            return false
+        return lastPercent.withLock { lastPercent in
+            guard percent > lastPercent else {
+                return false
+            }
+            lastPercent = percent
+            return true
         }
-        lastPercent = percent
-        return true
     }
 }
