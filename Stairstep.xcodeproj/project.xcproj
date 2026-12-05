@@ -253,6 +253,8 @@
         "ENABLE_HARDENED_RUNTIME": "YES",
         "ENABLE_MODULE_VERIFIER": "YES",
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": "x86_64",
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=xros*]": "RealityStepShaders.metal",
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=xrsimulator*]": "RealityStepShaders.metal",
         "GENERATE_INFOPLIST_FILE": "YES",
         "HEADER_SEARCH_PATHS": [
           "$(inherited)",
