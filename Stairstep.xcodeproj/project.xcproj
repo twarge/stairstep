@@ -34,6 +34,7 @@
             { "path": "RealityStepShaders.metal", "target-membership": [ "Stairstep/compile-sources" ] },
             { "path": "RealityStepOverlays.swift", "target-membership": [ "Stairstep/compile-sources" ] },
             { "path": "StepModelVolume.swift", "target-membership": [ "Stairstep/compile-sources" ] },
+            { "path": "ScreenshotMode.swift", "target-membership": [ "Stairstep/compile-sources" ] },
           ],
         }, {
           "kind": "group",

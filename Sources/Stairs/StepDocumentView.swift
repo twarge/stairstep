@@ -39,7 +39,7 @@ struct StepDocumentView: View {
     @State private var cameraState: StepSceneCameraState?
     @State private var resetID = UUID()
     @State private var primaryViewRequest: StepPrimaryViewRequest?
-    @State private var section = StepSectionPlane()
+    @State private var section = ScreenshotMode.section ?? StepSectionPlane()
     @State private var isPickingSectionPoint = false
     // Tracks which model `section` was last initialized for, so a freshly loaded
     // model gets a sensible default plane position without clobbering the user's
@@ -379,6 +379,10 @@ struct StepDocumentView: View {
             return // a newer model loaded while we were building
         }
         snapModel = built
+        if let screenshotMeasurement = ScreenshotMode.measurement(center: center) {
+            measurement = screenshotMeasurement
+        }
+        ScreenshotMode.markReady()
     }
 
     var body: some View {
@@ -451,6 +455,9 @@ struct StepDocumentView: View {
             .onChange(of: loadedModel?.id) { _, _ in
                 if let model = loadedModel {
                     syncSection(to: model)
+                    if let screenshotCamera = ScreenshotMode.cameraState(for: model.bounds) {
+                        cameraState = screenshotCamera
+                    }
                 }
             }
             .onChange(of: section.axis) { _, _ in
@@ -1711,6 +1718,10 @@ private struct WindowChromeConfigurator: NSViewRepresentable {
             }
 
             didApplyInitialFrame = true
+            if let size = ScreenshotMode.windowSize {
+                ScreenshotMode.place(window, size: size)
+                return
+            }
             let restoredFrame = window.setFrameUsingName(WindowChromeConfigurator.frameAutosaveName)
             window.setFrameAutosaveName(WindowChromeConfigurator.frameAutosaveName)
 

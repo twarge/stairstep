@@ -71,7 +71,11 @@ struct StairsApp: App {
     @AppStorage(StairsTheme.storageKey) private var theme = StairsTheme.system
 
     init() {
-        SettingsSync.shared.start()
+        // A screenshot run keeps its settings to itself.
+        if !ScreenshotMode.isOn {
+            SettingsSync.shared.start()
+        }
+        ScreenshotMode.start()
     }
 
     var body: some Scene {

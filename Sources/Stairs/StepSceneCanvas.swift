@@ -946,7 +946,9 @@ private struct StepSceneHostView: NSViewRepresentable {
         }
 
         private func updateMeasurementHighlight(at location: NSPoint) {
-            guard isMeasuring, let snapModel, let scene, let controller = measurementController else {
+            // A screenshot shows the measurement alone, wherever the pointer is.
+            guard isMeasuring, !ScreenshotMode.isOn,
+                  let snapModel, let scene, let controller = measurementController else {
                 return
             }
             guard interactionBounds.contains(location) else {

@@ -13,6 +13,7 @@
 #   make release      the same build in the Release configuration
 #   make ios          build the iOS app for the simulator
 #   make spm          fast type-check build of the Swift package
+#   make screenshots  regenerate the README's screenshots, light and dark
 #   make help         list all targets
 #
 # Knobs (environment or make variables):
@@ -43,7 +44,7 @@ BUILT_APP = $$(xcodebuild -project $(PROJECT) -scheme $(SCHEME) \
 # `make occt*` forces a rebuild of an install.
 OCCT_XCFRAMEWORK := Vendor/OpenCascadeStatic/OpenCascadeStairs.xcframework/Info.plist
 
-.PHONY: all app release run ios spm icon deps deps-ios deps-all \
+.PHONY: all app release run ios spm icon screenshots deps deps-ios deps-all \
 	occt occt-ios occt-xcframework submodules \
 	clean clean-occt help
 
@@ -76,6 +77,9 @@ ios: ## Build the iOS app for the arm64 simulator
 
 spm: deps ## Build the Swift package (fastest full type-check)
 	swift build
+
+screenshots: ## Regenerate docs/screenshots (Mac and iPhone, light and dark); takes over the screen for the Mac shots
+	scripts/screenshots.sh --install
 
 icon: ## Regenerate the app icon (AppIcon.icon and the visionOS image stack) from its generator script
 	swift scripts/generate_app_icon.swift
