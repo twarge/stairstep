@@ -6,7 +6,7 @@ README.md is Stairstep's page on [twarge.com](https://twarge.com/stairstep/), fo
 
 Stairstep is a document-based SwiftUI viewer for 3D model files.
 
-The macOS app opens STEP (`.step`, `.stp`, `.p21`), IGES (`.iges`, `.igs`), OpenCascade BREP (`.brep`, `.rle`), STL, OBJ, and binary glTF (`.glb`) documents, tessellates or imports them with the OpenCascade importer carried over from the sister `horizontal` app, and renders the result in SceneKit. The shared SwiftUI shell and SceneKit scene builder are written for macOS, iOS, and iPadOS.
+The macOS app opens STEP (`.step`, `.stp`, `.p21`), IGES (`.iges`, `.igs`), OpenCascade BREP (`.brep`, `.rle`), STL, OBJ, binary glTF (`.glb`), and FreeCAD (`.FCStd`) documents, tessellates or imports them with the OpenCascade importer carried over from the sister `horizontal` app, and renders the result in SceneKit. The shared SwiftUI shell and SceneKit scene builder are written for macOS, iOS, and iPadOS.
 The macOS bundle also embeds Finder Quick Look preview and thumbnail extensions for supported 3D model documents.
 File > Open Demo Model on macOS, or the Open Demo Model action on the iOS and iPadOS document launch screen, opens a bundled stair sample STEP model.
 
@@ -83,11 +83,9 @@ The Swift package remains available for command-line builds and for keeping the 
 
 ## Screenshots
 
-The images README.md shows, in `docs/screenshots/`, are made by `scripts/screenshots.sh`: the Mac and the iPhone, in light and dark, with the bundled demo model. `make screenshots` runs it with `--install`, which writes them into `docs/screenshots/` as AVIF and leaves alone any whose picture has not changed. The Mac shots bring a copy of the app, under a bundle ID of its own, to the front for a few seconds each, so they need the screen unlocked and Screen Recording permission for whatever runs the script; the iPhone shots run in a simulator of their own, "Stairstep Screenshots (iPhone 17 Pro)". The script's header lists its options.
+The images README.md shows, in `docs/screenshots/`, are made by `scripts/screenshots.sh`: the Mac, the iPhone and the iPad (in portrait), in light and dark, with the bundled demo model. `make screenshots` runs it with `--install`, which writes them into `docs/screenshots/` as AVIF and leaves alone any whose picture has not changed. The Mac shots bring a copy of the app, under a bundle ID of its own, to the front for a few seconds each, so they need the screen unlocked and Screen Recording permission for whatever runs the script; the iPhone and iPad shots run in simulators of their own, "Stairstep Screenshots (iPhone 17 Pro)" and "Stairstep Screenshots (iPad Pro 13-inch (M5))". The script's header lists its options.
 
 The launch arguments that pick the camera, the cross section and the measurement are described in `Sources/Stairs/ScreenshotMode.swift`. None of them does anything without `-ScreenshotMode YES`. `scripts/screenshots/` is the screenshot kit every Twarge app shares: change it in one app and copy it to the others.
-
-`Stairstep-iPad.avif` is still the one made by hand, with no dark version: it is in landscape, and nothing turns a simulator to landscape without a window in Xcode 27.
 
 ## Releases
 

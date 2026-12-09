@@ -78,7 +78,7 @@ ios: ## Build the iOS app for the arm64 simulator
 spm: deps ## Build the Swift package (fastest full type-check)
 	swift build
 
-screenshots: ## Regenerate docs/screenshots (Mac and iPhone, light and dark); takes over the screen for the Mac shots
+screenshots: ## Regenerate docs/screenshots (Mac, iPhone and iPad, light and dark); takes over the screen for the Mac shots
 	scripts/screenshots.sh --install
 
 icon: ## Regenerate the app icon (AppIcon.icon and the visionOS image stack) from its generator script
