@@ -61,11 +61,6 @@ device_shots() {
     local page=$1 type=$2 udid ready look out waited; shift 2
     kit_step "Preparing $APP Screenshots ($type)"
     udid=$(kit_sim "$type")
-    # The iPad shows the date beside the time, so pin that too: 9:41 on
-    # Tuesday, 9 January. simctl takes only a UTC time with milliseconds, and
-    # the simulator shows it in the Mac's time zone.
-    local nine41=$(date -j -f '%Y-%m-%d %H:%M:%S' '2007-01-09 09:41:00' +%s)
-    xcrun simctl status_bar $udid override --time "$(date -u -r $nine41 +%Y-%m-%dT%H:%M:%S.000Z)"
     kit_sim_install $udid $DERIVED/Build/Products/Debug-iphonesimulator/Stairstep.app
     ready=$(kit_sim_data $udid $BUNDLE_ID)/tmp/ScreenshotReady
     KIT_UDID=$udid
