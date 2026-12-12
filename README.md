@@ -22,7 +22,7 @@ Stairstep is a viewer for 3D CAD models: open one, orbit around it, cut it open,
 
 ## Cross sections
 
-Turn on a cross section in the toolbar, pick the X, Y, or Z axis, and drag the cutting plane through the model; it snaps to the model's vertices. The cut face is hatched at the same spacing however far you zoom, in a fill color set in Settings. You can flip which half is kept, or leave the cut hollow.
+Turn on a cross section in the toolbar, pick the X, Y, or Z axis, and drag the cutting plane through the model; it snaps to the model's vertices, and a Force Touch trackpad or an Apple Pencil Pro taps at each. The position slider in the inspector has detents: a drag holds its thumb at zero, and more lightly at round positions, with a tap at each and a firmer one at zero and at the ends of the model. Holding Option frees the thumb. The cut face is hatched at the same spacing however far you zoom, in a fill color set in Settings. You can flip which half is kept, or leave the cut hollow.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/Stairstep-Measurement-dark.avif">
@@ -31,7 +31,7 @@ Turn on a cross section in the toolbar, pick the X, Y, or Z axis, and drag the c
 
 ## Measuring
 
-Turn on the ruler and click two points. The pointer snaps to vertices, edges, and faces, highlighting each before you click, and the distance shows on the line with its X, Y, and Z parts. Parallel faces or edges give the gap between them; a vertex and an edge, the distance to the edge's line. Right-click to pick among everything under the pointer, hidden features included; Escape clears.
+Turn on the ruler and click two points. The pointer snaps to vertices, edges, and faces, highlighting each before you click; a Force Touch trackpad or an Apple Pencil Pro taps as it lands on one. The distance shows on the line with its X, Y, and Z parts. Parallel faces or edges give the gap between them; a vertex and an edge, the distance to the edge's line. Right-click to pick among everything under the pointer, hidden features included; Escape clears.
 
 ## iPad and iPhone
 

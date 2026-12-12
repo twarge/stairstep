@@ -472,23 +472,24 @@ private extension SCNView {
         return world[axisIndex] + boundsCenter[axisIndex]
     }
 
-    /// Snaps a dragged offset to a nearby model vertex, so the cut lands exactly on
-    /// real geometry. Candidates are compared in screen space, which keeps the snap
-    /// radius consistent at any zoom.
+    /// The offset of a model vertex near a dragged offset, for the plane to snap
+    /// to so the cut lands exactly on real geometry, or `nil` when none is near
+    /// and the plane moves freely. Candidates are compared in screen space, which
+    /// keeps the snap radius consistent at any zoom.
     func sectionSnappedOffset(
         _ rawOffset: Float,
         anchor: SIMD3<Float>,
         axisIndex: Int,
         boundsCenter: SIMD3<Float>,
         snapModel: StepSnapModel?
-    ) -> Float {
+    ) -> Float? {
         guard let snapModel else {
-            return rawOffset
+            return nil
         }
         var planePoint = anchor
         planePoint[axisIndex] = rawOffset - boundsCenter[axisIndex]
         guard let rawScreen = screenPoint(planePoint) else {
-            return rawOffset
+            return nil
         }
 
         var best: Float?
@@ -505,7 +506,7 @@ private extension SCNView {
                 best = vertex[axisIndex] + boundsCenter[axisIndex]
             }
         }
-        return best ?? rawOffset
+        return best
     }
 
     private func screenPoint(_ world: SIMD3<Float>) -> SIMD2<Float>? {
@@ -666,6 +667,8 @@ private struct StepSceneHostView: NSViewRepresentable {
         // Candidates backing the current right-click disambiguation menu, indexed
         // by each menu item's tag.
         private var rightClickCandidates: [StepSnapCandidate] = []
+        // Taps as the measuring cursor or the dragged cutting plane snaps.
+        private let haptics = StepCanvasHaptics()
 
         override var acceptsFirstResponder: Bool {
             true
@@ -841,13 +844,19 @@ private struct StepSceneHostView: NSViewRepresentable {
             ) else {
                 return
             }
-            onSectionOffsetPicked?(sectionSnappedOffset(
+            let snappedOffset = sectionSnappedOffset(
                 rawOffset,
                 anchor: anchor,
                 axisIndex: sectionAxisIndex,
                 boundsCenter: sectionBoundsCenter,
                 snapModel: snapModel
-            ))
+            )
+            haptics.sectionPlaneSnapped(
+                to: snappedOffset,
+                modelSize: snapModel?.largestDimension ?? 1,
+                at: location
+            )
+            onSectionOffsetPicked?(snappedOffset ?? rawOffset)
         }
 
         private func pickSectionOffset(at location: NSPoint) {
@@ -943,6 +952,7 @@ private struct StepSceneHostView: NSViewRepresentable {
             super.mouseExited(with: event)
             measurementController?.clear(scene: scene)
             lastSnapResult = nil
+            haptics.cursorSnapped(to: nil, at: nil, measuring: isMeasuring)
         }
 
         private func updateMeasurementHighlight(at location: NSPoint) {
@@ -954,6 +964,7 @@ private struct StepSceneHostView: NSViewRepresentable {
             guard interactionBounds.contains(location) else {
                 controller.clear(scene: scene)
                 lastSnapResult = nil
+                haptics.cursorSnapped(to: nil, at: nil, measuring: isMeasuring)
                 return
             }
             let result = StepSnapResolver.resolve(
@@ -965,6 +976,7 @@ private struct StepSceneHostView: NSViewRepresentable {
                 previous: lastSnapResult
             )
             lastSnapResult = result
+            haptics.cursorSnapped(to: result, at: location, measuring: isMeasuring)
             controller.applyHighlight(result, scene: scene, largestDimension: snapModel.largestDimension, cameraNode: panningCameraNode ?? pointOfView, sectionClip: sectionClip)
         }
 
@@ -1588,6 +1600,8 @@ private struct StepSceneHostView: UIViewRepresentable {
         private var lastSnapResult: StepSnapResult?
         // Whether the current single-touch gesture came from an Apple Pencil.
         private var pencilTouchActive = false
+        // Taps as the measuring cursor or the dragged cutting plane snaps.
+        private let haptics = StepCanvasHaptics()
 
         /// The Pencil acts as a precision instrument — selecting, never orbiting —
         /// but only while a tool is active. With no tool on it orbits like a finger,
@@ -1644,6 +1658,10 @@ private struct StepSceneHostView: UIViewRepresentable {
             hover.delegate = self
             addGestureRecognizer(hover)
 
+            // The haptics play for this view, at the touch or the hover: that is
+            // how a tap reaches an Apple Pencil Pro.
+            haptics.attach(to: self)
+
             didConfigureTouchHandling = true
         }
 
@@ -1675,11 +1693,13 @@ private struct StepSceneHostView: UIViewRepresentable {
                 previous: lastSnapResult
             )
             lastSnapResult = result
+            haptics.cursorSnapped(to: result, at: location, measuring: isMeasuring)
             controller.applyHighlight(result, scene: scene, largestDimension: snapModel.largestDimension, cameraNode: pointOfView, sectionClip: sectionClip)
         }
 
         private func clearMeasurementHighlight() {
             lastSnapResult = nil
+            haptics.cursorSnapped(to: nil, at: nil, measuring: isMeasuring)
             if let scene {
                 measurementController?.clear(scene: scene)
             }
@@ -1986,13 +2006,19 @@ private struct StepSceneHostView: UIViewRepresentable {
             ) else {
                 return
             }
-            onSectionOffsetPicked?(sectionSnappedOffset(
+            let snappedOffset = sectionSnappedOffset(
                 rawOffset,
                 anchor: anchor,
                 axisIndex: sectionAxisIndex,
                 boundsCenter: sectionBoundsCenter,
                 snapModel: snapModel
-            ))
+            )
+            haptics.sectionPlaneSnapped(
+                to: snappedOffset,
+                modelSize: snapModel?.largestDimension ?? 1,
+                at: location
+            )
+            onSectionOffsetPicked?(snappedOffset ?? rawOffset)
         }
 
         private func commitMeasurePoint(at location: CGPoint) {

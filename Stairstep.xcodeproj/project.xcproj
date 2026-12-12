@@ -35,6 +35,8 @@
             { "path": "RealityStepOverlays.swift", "target-membership": [ "Stairstep/compile-sources" ] },
             { "path": "StepModelVolume.swift", "target-membership": [ "Stairstep/compile-sources" ] },
             { "path": "ScreenshotMode.swift", "target-membership": [ "Stairstep/compile-sources" ] },
+            { "path": "StepCanvasHaptics.swift", "target-membership": [ "Stairstep/compile-sources" ] },
+            { "path": "StepSliderHaptics.swift", "target-membership": [ "Stairstep/compile-sources" ] },
           ],
         }, {
           "kind": "group",
@@ -56,6 +58,8 @@
             { "path": "StepSnapScene.swift", "target-membership": [ "StairsCore/compile-sources" ] },
             { "path": "ZipArchive.swift", "target-membership": [ "StairsCore/compile-sources" ] },
             { "path": "FCStdDocument.swift", "target-membership": [ "StairsCore/compile-sources" ] },
+            { "path": "StepSnapFeedback.swift", "target-membership": [ "StairsCore/compile-sources" ] },
+            { "path": "StepSliderDetents.swift", "target-membership": [ "StairsCore/compile-sources" ] },
           ],
         }, {
           "kind": "group",

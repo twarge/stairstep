@@ -1438,6 +1438,12 @@ private struct StepInspectorView: View {
     @Binding var measurement: StepMeasurement
     var onShowModelView: () -> Void
 
+    /// The position slider's haptics, and what its detents go by: whether
+    /// its thumb is being dragged, and how wide the slider is.
+    @State private var sliderHaptics = StepSliderHaptics()
+    @State private var isDraggingSlider = false
+    @State private var sliderWidth: CGFloat = 0
+
     #if os(iOS) || os(visionOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
@@ -1540,7 +1546,14 @@ private struct StepInspectorView: View {
                 }
 
                 if let range = offsetRange(for: model) {
-                    Slider(value: offsetBinding(for: model), in: range)
+                    Slider(value: sliderBinding(for: model, in: range), in: range) { isEditing in
+                        isDraggingSlider = isEditing
+                        if isEditing {
+                            sliderHaptics.dragBegan(on: sliderDetents(in: range).landing(at: Double(section.offset)))
+                        }
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sliderWidth = $0 }
+                    .hapticSurface(for: sliderHaptics)
                 }
 
                 Button {
@@ -1593,6 +1606,40 @@ private struct StepInspectorView: View {
                 section.clampOffset(to: model.bounds)
             }
         )
+    }
+
+    /// The position as the slider sets it. A drag of its thumb goes by the
+    /// slider's detents, which hold it at zero and at round positions unless
+    /// Option is held, and taps as it drops into one or meets an end. A
+    /// change from the keyboard goes as it is.
+    private func sliderBinding(for model: StepModel, in range: ClosedRange<Double>) -> Binding<Double> {
+        let offset = offsetBinding(for: model)
+        return Binding(
+            get: { offset.wrappedValue },
+            set: { raw in
+                guard isDraggingSlider, StepSliderPointer.isDown else {
+                    offset.wrappedValue = raw
+                    return
+                }
+                let landing = sliderDetents(in: range).landing(for: raw, free: StepSliderPointer.holdsOption)
+                offset.wrappedValue = landing.value
+                sliderHaptics.dragged(to: landing)
+            }
+        )
+    }
+
+    /// The width of the slider's thumb, near enough: its middle travels the
+    /// slider's width less this.
+    private static var sliderThumbWidth: CGFloat {
+        #if os(macOS)
+        20
+        #else
+        28
+        #endif
+    }
+
+    private func sliderDetents(in range: ClosedRange<Double>) -> StepSliderDetents {
+        StepSliderDetents(range: range, trackWidth: Double(sliderWidth - Self.sliderThumbWidth))
     }
 
     private func offsetRange(for model: StepModel) -> ClosedRange<Double>? {

@@ -265,6 +265,8 @@ final class RealityStepHostView: ARView {
     private var snapModel: StepSnapModel?
     private var isMeasuring = false
     private var lastSnapResult: StepSnapResult?
+    /// Taps as the measuring cursor snaps, as the SceneKit canvas does.
+    private let haptics = StepCanvasHaptics()
     private var currentSectionClip: SIMD4<Float>?
     private(set) var sectionSnap: StepSectionSnap?
     #if os(macOS)
@@ -1162,8 +1164,7 @@ final class RealityStepHostView: ARView {
 
     private func updateMeasurementHighlight(at location: CGPoint) {
         guard isMeasuring, let snapModel else {
-            overlayController.clearHighlight()
-            lastSnapResult = nil
+            clearMeasurementHighlight()
             return
         }
         let result = StepSnapResolver.resolve(
@@ -1175,7 +1176,15 @@ final class RealityStepHostView: ARView {
             previous: lastSnapResult
         )
         lastSnapResult = result
+        haptics.cursorSnapped(to: result, at: location, measuring: isMeasuring)
         overlayController.applyHighlight(result, largestDimension: largestDimension, sectionClip: currentSectionClip)
+    }
+
+    /// The cursor is on nothing: it left the canvas, or the ruler is put away.
+    private func clearMeasurementHighlight() {
+        overlayController.clearHighlight()
+        lastSnapResult = nil
+        haptics.cursorSnapped(to: nil, at: nil, measuring: isMeasuring)
     }
 
     private func commitMeasurePoint(at location: CGPoint) {
@@ -1244,8 +1253,7 @@ final class RealityStepHostView: ARView {
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        overlayController.clearHighlight()
-        lastSnapResult = nil
+        clearMeasurementHighlight()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -1403,6 +1411,10 @@ final class RealityStepHostView: ARView {
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         addGestureRecognizer(tap)
+
+        // The haptics play for this view, at the hover: that is how a tap
+        // reaches an Apple Pencil Pro.
+        haptics.attach(to: self)
     }
 
     @objc private func handleHover(_ recognizer: UIHoverGestureRecognizer) {
@@ -1410,8 +1422,7 @@ final class RealityStepHostView: ARView {
         case .began, .changed:
             updateMeasurementHighlight(at: recognizer.location(in: self))
         default:
-            overlayController.clearHighlight()
-            lastSnapResult = nil
+            clearMeasurementHighlight()
         }
     }
 
